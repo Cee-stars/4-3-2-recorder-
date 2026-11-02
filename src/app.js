@@ -4,9 +4,10 @@
  */
 
 import {
-  MAX_MEMO_WORDS, TOPIC_SUGGESTIONS, DEFAULT_SETTINGS,
+  MAX_MEMO_WORDS, DEFAULT_SETTINGS,
   buildPhases, loadSettings, saveSettings, clamp, MODES,
 } from './config.js';
+import { findTopic, pickTopic, rememberTopic, sampleTopics } from './topics.js';
 import { Session, formatClock, formatDuration } from './session.js';
 import { Mic, Chime, isRecordingSupported, extensionFor } from './audio.js';
 import { Transcriber, isSpeechSupported, countWords } from './speech.js';
@@ -110,15 +111,51 @@ function objectUrl(blob) {
 
 /* ---------------- 準備画面 ---------------- */
 
+/* ----- お題 ----- */
+
+/** 入力欄の中身に合う日本語の読みを出す。自分で打った話題のときは何も出さない。 */
+function renderTopicJa() {
+  const line = $('#topic-ja');
+  if (!line) return;
+  const topic = findTopic($('#input-topic').value);
+  line.textContent = topic ? topic.ja : '';
+  line.hidden = !topic;
+}
+
+/** ボタンの文字。1 つ目が入ったあとは「別のお題」の方が何が起きるか伝わる。 */
+function renderPickLabel() {
+  const label = $('#btn-pick-label');
+  if (!label) return;
+  label.textContent = $('#input-topic').value.trim() ? '別のお題にする' : 'お題を決めてもらう';
+}
+
+/** お題を 1 つ入れる。入れたぶんは「直近」に積んで、すぐには戻ってこないようにする。 */
+function setTopic(topic) {
+  if (!topic) return;
+  $('#input-topic').value = topic.en;
+  rememberTopic(topic.en);
+  renderTopicJa();
+  renderPickLabel();
+}
+
+/** 勝手に決める。直近に出たものは避ける。 */
+function autoPickTopic() {
+  const topic = pickTopic();
+  if (!topic) return;
+  setTopic(topic);
+}
+
+/** 候補は毎回引き直す。固定の 6 件だと、数日で全部見覚えのある顔になる。 */
 function renderTopicSuggestions() {
   const box = $('#topic-suggestions');
   box.innerHTML = '';
-  TOPIC_SUGGESTIONS.forEach(topic => {
+  sampleTopics().forEach(topic => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'chip';
-    chip.textContent = topic;
-    chip.addEventListener('click', () => { $('#input-topic').value = topic; });
+    chip.textContent = topic.en;
+    chip.title = topic.ja;
+    chip.addEventListener('click', () => setTopic(topic));
     box.appendChild(chip);
   });
 }
@@ -775,6 +812,7 @@ function fillSettingsForm() {
   $('#set-lang').value = s.lang;
   $('#set-sound').checked = s.sound;
   $('#set-autonext').checked = s.autoNextBreak;
+  $('#set-autotopic').checked = s.autoTopic;
   $('#toggle-transcribe').checked = s.transcribe && isSpeechSupported();
 }
 
@@ -789,6 +827,7 @@ function readSettingsForm() {
   s.lang = $('#set-lang').value;
   s.sound = $('#set-sound').checked;
   s.autoNextBreak = $('#set-autonext').checked;
+  s.autoTopic = $('#set-autotopic').checked;
   saveSettings(s);
   renderPlan();
 }
@@ -805,6 +844,10 @@ async function showUsage() {
 function bind() {
   watchViewportHeight();
   renderTopicSuggestions();
+  // 開いた時点でお題が入っていれば、「何を話そう」で止まらない。
+  if (state.settings.autoTopic && !$('#input-topic').value.trim()) autoPickTopic();
+  renderTopicJa();
+  renderPickLabel();
   renderModePicker();
   renderMemo();
   renderPlan();
@@ -814,6 +857,14 @@ function bind() {
 
   $('#memo-form').addEventListener('submit', e => { e.preventDefault(); addMemoWord(); });
   $('#btn-start').addEventListener('click', startSession);
+
+  // ボタンは設定に関わらず効かせる。自動をオフにした人も、
+  // 決まらない日だけ押せる方が使える。
+  $('#btn-pick-topic').addEventListener('click', autoPickTopic);
+  $('#input-topic').addEventListener('input', () => {
+    renderTopicJa();
+    renderPickLabel();
+  });
   $('#toggle-transcribe').addEventListener('change', e => {
     state.settings.transcribe = e.target.checked;
     saveSettings(state.settings);
@@ -839,7 +890,16 @@ function bind() {
   $('#btn-again').addEventListener('click', () => {
     releaseUrls();
     show('screen-setup');
-    $('#input-topic').focus();
+    if (state.settings.autoTopic) {
+      // 次の練習は別の話。前のお題のまま残すと、同じ話を 2 セッション続けてしまう。
+      // メモは前のお題のものなので一緒に白紙にする（残すと話題と中身が食い違う）。
+      state.memo = [];
+      renderMemo();
+      renderTopicSuggestions();
+      autoPickTopic();
+    } else {
+      $('#input-topic').focus();
+    }
   });
   $('#btn-result-delete').addEventListener('click', async () => {
     if (!state.viewing) return;
@@ -872,7 +932,7 @@ function bind() {
     show('screen-settings');
   });
   $('#btn-settings-back').addEventListener('click', () => show('screen-setup'));
-  ['#set-r1', '#set-r2', '#set-r3', '#set-break', '#set-lang', '#set-sound', '#set-autonext']
+  ['#set-r1', '#set-r2', '#set-r3', '#set-break', '#set-lang', '#set-sound', '#set-autonext', '#set-autotopic']
     .forEach(sel => $(sel).addEventListener('change', readSettingsForm));
   $('#btn-reset-times').addEventListener('click', () => {
     state.settings.roundMinutes = [...DEFAULT_SETTINGS.roundMinutes];

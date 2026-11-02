@@ -35,11 +35,18 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title">1. 話題を一つ決める</h2>
-        <p class="hint">絶対条件：慣れた内容にすること（話したい内容など）</p>
+        <h2 class="card-title">1. 話題</h2>
+        <p class="hint">決まっていなければ、こちらで決めます。絶対条件は慣れた内容であること。</p>
         <input class="input" id="input-topic" type="text" inputmode="text" autocomplete="off"
                placeholder="例：My morning routine" maxlength="120">
-        <div class="chips" id="topic-suggestions" aria-label="トピック候補"></div>
+        <p class="topic-ja" id="topic-ja" hidden></p>
+        <button class="btn btn-ghost btn-lg btn-pick" id="btn-pick-topic" type="button">
+          🎲 <span id="btn-pick-label">お題を決めてもらう</span>
+        </button>
+        <details class="more" id="topic-more">
+          <summary>自分で選ぶ</summary>
+          <div class="chips" id="topic-suggestions" aria-label="トピック候補"></div>
+        </details>
       </div>
 
       <div class="card">
@@ -218,6 +225,11 @@
           <input type="checkbox" id="set-autonext">
           <span class="switch-body"><span class="switch-knob"></span></span>
           <span class="switch-label">休憩を自動で終える<small>オフにすると自分のタイミングで次へ進めます</small></span>
+        </label>
+        <label class="switch">
+          <input type="checkbox" id="set-autotopic">
+          <span class="switch-body"><span class="switch-knob"></span></span>
+          <span class="switch-label">お題を自動で決める<small>開いたとき・終わったあとに、お題を入れておきます</small></span>
         </label>
       </div>
 

@@ -146,6 +146,30 @@ button, input, select { font: inherit; color: inherit; }
 .memo-form { display: flex; gap: 8px; }
 .memo-form .input { flex: 1; }
 
+/* ---------- お題 ---------- */
+/* 日本語の読み。英語の一行を読み解く時間が、そのまま準備時間になるのを防ぐ。 */
+.topic-ja {
+  margin: 8px 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.btn-pick { margin-top: 10px; }
+
+/* 「自分で選ぶ」は閉じておく。既定は決めてもらう側。 */
+.more { margin-top: 10px; }
+.more > summary {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px 0;
+  list-style: none;
+}
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::before { content: '＋ '; }
+.more[open] > summary::before { content: '− '; }
+
 /* ---------- chips ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .chips:empty { margin-top: 0; }

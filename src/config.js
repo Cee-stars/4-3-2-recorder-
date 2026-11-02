@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS = {
   autoNextBreak: true,
   transcribe: false,
   lang: 'en-US',
+  // お題を勝手に決める。毎回「何を話そう」で止まるのが一番の離脱点なので既定でオン。
+  autoTopic: true,
 };
 
 /** 各ラウンド／休憩で画面に出す指示（メモの表そのまま）。 */
@@ -43,15 +45,6 @@ export const SOLO_CUES = {
   take2: 'もう一度1分、同じ話をする',
 };
 
-export const TOPIC_SUGGESTIONS = [
-  'My morning routine',
-  'A place I want to go back to',
-  'What I did last weekend',
-  'My favorite food',
-  'A person I respect',
-  'The last thing I learned',
-];
-
 export const MAX_MEMO_WORDS = 4;
 
 export function loadSettings() {
@@ -70,6 +63,8 @@ export function loadSettings() {
     .map((m, i) => clamp(Number(m) || DEFAULT_SETTINGS.roundMinutes[i], 1, 15));
   while (s.roundMinutes.length < 3) s.roundMinutes.push(DEFAULT_SETTINGS.roundMinutes[s.roundMinutes.length]);
   s.breakMinutes = clamp(Number(s.breakMinutes) || 0, 0, 10);
+  // 古い保存（この項目がなかった頃）から開いても、お題は決めてもらう側にする。
+  s.autoTopic = s.autoTopic !== false;
   return s;
 }
 

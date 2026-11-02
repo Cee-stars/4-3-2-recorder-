@@ -17,6 +17,8 @@ await step('setup screen visible', async () => {
 });
 
 await step('start blocked without a topic', async () => {
+  // 既定ではお題が入った状態で開く。空にしたときに止まるかを見る。
+  await page.fill('#input-topic', '');
   await page.click('#btn-start');
   await page.waitForTimeout(200);
   const toast = await page.locator('#toast').textContent();
@@ -25,6 +27,7 @@ await step('start blocked without a topic', async () => {
 });
 
 await step('topic suggestion fills the field', async () => {
+  await page.locator('#topic-more > summary').click();
   await page.locator('#topic-suggestions .chip').first().click();
   const v = await page.inputValue('#input-topic');
   if (!v) throw new Error('empty');
