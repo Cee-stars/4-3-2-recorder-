@@ -14,6 +14,10 @@ export const DEFAULT_SETTINGS = {
   lang: 'en-US',
   // お題を勝手に決める。毎回「何を話そう」で止まるのが一番の離脱点なので既定でオン。
   autoTopic: true,
+  // 「型で回す」の見比べ工程の長さ。効果が確かめられている値は 7.5 分
+  // （Campbell 2022, N=36）なので、分単位で置ける一番近い 8 分を既定にする。
+  // 短くした値に根拠はない。続かないなら日数を減らすほうが、根拠を曲げるよりまし。
+  compareMinutes: 8,
 };
 
 /** 各ラウンド／休憩で画面に出す指示（メモの表そのまま）。 */
@@ -33,7 +37,14 @@ export const CUES = {
 export const MODES = [
   { id: '432', name: '4/3/2', hint: '同じ話を 4分 → 3分 → 2分。削りながら速くする' },
   { id: 'solo', name: 'ひとりで話す', hint: '1分話して、聞き返して、言い直してもう1分。相手なしで組み立てる' },
+  { id: 'pattern', name: '型で回す', hint: '型を1つ決めて、お題だけ変えながら回す。その日より先に残すための練習' },
 ];
+
+/** 「型で回す」の各工程に出す指示。 */
+export const PATTERN_CUES = {
+  prep: 'この型を使った文を1つ、声に出して言う',
+  compare: 'お手本と自分で、この型の形が違うところはどこ？ 一つ書く',
+};
 
 /** 「ひとりで話す」の各工程に出す指示。 */
 export const SOLO_CUES = {
@@ -56,13 +67,14 @@ export function loadSettings() {
   }
   const s = { ...DEFAULT_SETTINGS, ...stored };
   // 知らない値が入っていても 4/3/2 に落とす（既定を変えない）。
-  s.mode = s.mode === 'solo' ? 'solo' : '432';
+  s.mode = ['solo', 'pattern'].includes(s.mode) ? s.mode : '432';
   // 壊れた値で無限ループやゼロ長ラウンドにならないよう最低限を保証する。
   s.roundMinutes = (Array.isArray(s.roundMinutes) ? s.roundMinutes : DEFAULT_SETTINGS.roundMinutes)
     .slice(0, 3)
     .map((m, i) => clamp(Number(m) || DEFAULT_SETTINGS.roundMinutes[i], 1, 15));
   while (s.roundMinutes.length < 3) s.roundMinutes.push(DEFAULT_SETTINGS.roundMinutes[s.roundMinutes.length]);
   s.breakMinutes = clamp(Number(s.breakMinutes) || 0, 0, 10);
+  s.compareMinutes = clamp(Number(s.compareMinutes) || 0, 0, 15);
   // 古い保存（この項目がなかった頃）から開いても、お題は決めてもらう側にする。
   s.autoTopic = s.autoTopic !== false;
   return s;
@@ -92,9 +104,12 @@ export function clamp(n, min, max) {
  *   breathe  … 呼吸ガイドを出し、メモと指示を伏せる
  *   keepGaps … 沈黙の記録をここで確定させる
  *   hideCue  … 上の一文を出さない（パネル側に同じ文言があるため）
+ *   showPattern … 「今日の型」を画面に出す（録音するフェーズでは出さない）
+ *   compare  … お手本との見比べパネルを出す
  */
 export function buildPhases(settings) {
   if (settings.mode === 'solo') return buildSoloPhases();
+  if (settings.mode === 'pattern') return buildPatternPhases(settings);
   const phases = [];
   const lastRound = settings.roundMinutes.length - 1;
   settings.roundMinutes.forEach((min, i) => {
@@ -157,4 +172,56 @@ export function buildSoloPhases() {
     { type: 'round', index: 1, ms: min, label: '2回目 1分', cue: SOLO_CUES.take2,
       records: true, last: true },
   ];
+}
+
+/** 「型で回す」の工程。
+ *
+ * 準備1分 → 4分 → 見比べ → 3分 → 2分。
+ * ふつうの 4/3/2（4分・休憩・3分・休憩・2分）とは、どこに何を置くかが違う。
+ * 置き場所はそれぞれ別の報告から来ている。
+ *
+ *  ・準備は1分。0秒／30秒／1分／2分／3分／5分を比べて、
+ *    1分が有意な改善の閾値、30秒では足りず、5分では効果が逓減した
+ *    （Li, Chen & Sun 2015, TESOL Quarterly）。
+ *
+ *  ・録音中は型を画面から消す。話しながら形に注意を向けさせると
+ *    正確さと複雑さは上がるが、流暢さが落ちた（Ahmadian 2012, N=45）。
+ *    4/3/2 の目的は流暢さなので、形は準備に置いて本番では引っ込める。
+ *
+ *  ・見比べは1回目と2回目のあいだに1度だけ。自分の録音とお手本を
+ *    聴き比べ、「どこを見るか」を指定した問いを付けた群だけが、
+ *    気づきと正確さを伸ばし、しかも流暢さを落とさなかった。
+ *    問いを付けない「自分で気づけ」の群は効果ゼロだった（Campbell 2022, N=36）。
+ *
+ *  ・2回目と3回目のあいだには何も挟まない。工程を足しすぎると
+ *    正確さの代償に流暢さが落ちる（Khezrlou 2024, N=94）。
+ */
+export function buildPatternPhases(settings) {
+  const [m1, m2, m3] = settings.roundMinutes;
+  const phases = [
+    { type: 'prep', index: 0, ms: 60_000, label: '準備 1分', cue: PATTERN_CUES.prep,
+      records: false, showPattern: true, showMemo: true, skipLabel: '次へ' },
+    { type: 'round', index: 0, ms: m1 * 60_000, label: `1ラウンド目 ${m1}分`,
+      cue: CUES.round[0], records: true, tick: true },
+  ];
+  // 0 分にすると見比べを外せる。毎日は重いという人のための逃げ道で、
+  // そのときは「日数を減らす」ほうを選んだことになる。
+  if (settings.compareMinutes > 0) {
+    phases.push({
+      type: 'compare', index: 0, ms: settings.compareMinutes * 60_000,
+      // 時間が来ても勝手に進めない。書き終わるまで待つ。
+      hold: true,
+      label: `見比べる ${settings.compareMinutes}分`,
+      cue: PATTERN_CUES.compare,
+      records: false, compare: true, hideCue: true, keepGaps: true,
+      skipLabel: '次へ',
+    });
+  }
+  phases.push(
+    { type: 'round', index: 1, ms: m2 * 60_000, label: `2ラウンド目 ${m2}分`,
+      cue: CUES.round[1], records: true, tick: true },
+    { type: 'round', index: 2, ms: m3 * 60_000, label: `3ラウンド目 ${m3}分`,
+      cue: CUES.round[2], records: true, tick: true, last: true },
+  );
+  return phases;
 }

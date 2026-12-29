@@ -1,5 +1,5 @@
 /* オフラインでも練習できるように、アプリ本体だけキャッシュする。録音データは触らない。 */
-const CACHE = '432recorder-v4';
+const CACHE = '432recorder-v5';
 const SHELL = [
   './',
   'index.html',
@@ -13,6 +13,7 @@ const SHELL = [
   'src/speech.js',
   'src/storage.js',
   'src/topics.js',
+  'src/pattern.js',
   'src/transfer.js',
 ];
 

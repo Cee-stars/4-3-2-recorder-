@@ -34,8 +34,21 @@
         <p class="hint" id="mode-hint"></p>
       </div>
 
+
+      <!-- 「型で回す」のときだけ出る。型は日をまたいで据え置き、お題だけ変える。 -->
+      <div class="card" id="pattern-card" hidden>
+        <h2 class="card-title">今日の型</h2>
+        <p class="hint">型は変えません。変えるのはお題だけ。</p>
+        <input class="input" id="input-pattern" type="text" inputmode="text" autocomplete="off"
+               placeholder="例：I ended up Ving." maxlength="120">
+        <input class="input" id="input-pattern-example" type="text" inputmode="text" autocomplete="off"
+               placeholder="お手本の文：I ended up staying home all day." maxlength="200">
+        <p class="pattern-status" id="pattern-status" hidden></p>
+        <button class="btn btn-ghost" id="btn-clear-pattern" type="button" hidden>別の型にする</button>
+      </div>
+
       <div class="card">
-        <h2 class="card-title">1. 話題</h2>
+        <h2 class="card-title">話題</h2>
         <p class="hint">決まっていなければ、こちらで決めます。絶対条件は慣れた内容であること。</p>
         <input class="input" id="input-topic" type="text" inputmode="text" autocomplete="off"
                placeholder="例：My morning routine" maxlength="120">
@@ -50,7 +63,7 @@
       </div>
 
       <div class="card">
-        <h2 class="card-title">2. メモは 3〜4 単語まで</h2>
+        <h2 class="card-title">メモ（3〜4 単語）</h2>
         <p class="hint">原稿は書かない。キーワードだけ。ラウンド中も画面に表示されます。</p>
         <form class="memo-form" id="memo-form" autocomplete="off">
           <input class="input" id="input-memo" type="text" placeholder="単語を入力して Enter" maxlength="24">
@@ -60,9 +73,19 @@
         <p class="counter"><span id="memo-count">0</span> / 4 単語</p>
       </div>
 
+      <!-- 選んだモードの手順。buildPhases から組み立てるので、
+           実際に回るタイマーと食い違わない。 -->
       <div class="card">
-        <h2 class="card-title">3. 進行</h2>
+        <h2 class="card-title">やり方</h2>
         <ol class="plan" id="plan-preview"></ol>
+        <details class="more" id="why-more">
+          <summary>なぜこの順番なのか</summary>
+          <div class="why" id="why-list"></div>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">文字起こし</h2>
         <label class="switch">
           <input type="checkbox" id="toggle-transcribe">
           <span class="switch-body"><span class="switch-knob"></span></span>
@@ -108,6 +131,24 @@
 
       <div class="live-transcript" id="live-transcript" hidden></div>
 
+      <!-- 準備の工程だけ型を出す。録音中は出さない（流暢さが落ちるため） -->
+      <div class="break-panel" id="pattern-panel" hidden>
+        <p class="break-title" id="pattern-panel-text"></p>
+        <p class="pattern-example" id="pattern-panel-example" hidden></p>
+      </div>
+
+      <!-- 1回目と2回目のあいだの見比べ。問いを固定で出すのが肝心 -->
+      <div class="break-panel" id="compare-panel" hidden>
+        <p class="break-title">お手本と自分で、この型の形が違うところはどこ？ 一つ書く</p>
+        <audio class="player" id="compare-audio" controls preload="metadata" hidden></audio>
+        <p class="pattern-example" id="compare-example" hidden></p>
+        <form class="memo-form" id="notice-form" autocomplete="off">
+          <input class="input" id="input-notice" type="text" placeholder="例：staying と stay" maxlength="80">
+          <button class="btn btn-ghost" type="submit">追加</button>
+        </form>
+        <ul class="gap-list" id="notice-list"></ul>
+      </div>
+
       <!-- Break 1: words you could not say -->
       <div class="break-panel" id="break-notes" hidden>
         <p class="break-title">言えなかった単語を 1〜2 個メモして調べる</p>
@@ -149,6 +190,16 @@
         <h2 class="card-title">スピード（words / min）</h2>
         <div class="bars" id="result-bars"></div>
         <p class="hint" id="result-speed-note"></p>
+      </div>
+
+      <div class="card" id="result-pattern-card" hidden>
+        <h2 class="card-title">この型を使えた？</h2>
+        <p class="hint" id="result-pattern-text"></p>
+        <div class="yesno">
+          <button class="btn btn-ghost btn-lg" id="btn-used-yes" type="button">使えた</button>
+          <button class="btn btn-ghost btn-lg" id="btn-used-no" type="button">使えなかった</button>
+        </div>
+        <p class="hint" id="result-pattern-after" hidden></p>
       </div>
 
       <div id="result-rounds"></div>
@@ -201,6 +252,7 @@
         <div class="field"><label for="set-r2">2ラウンド目</label><input class="num" id="set-r2" type="number" min="1" max="15" step="1"></div>
         <div class="field"><label for="set-r3">3ラウンド目</label><input class="num" id="set-r3" type="number" min="1" max="15" step="1"></div>
         <div class="field"><label for="set-break">休憩</label><input class="num" id="set-break" type="number" min="0" max="10" step="1"></div>
+        <div class="field"><label for="set-compare">見比べ（型で回す）</label><input class="num" id="set-compare" type="number" min="0" max="15" step="1"></div>
         <button class="btn btn-ghost" id="btn-reset-times" type="button">4 / 3 / 2 に戻す</button>
       </div>
 

@@ -7,7 +7,11 @@ import {
   MAX_MEMO_WORDS, DEFAULT_SETTINGS,
   buildPhases, loadSettings, saveSettings, clamp, MODES,
 } from './config.js';
-import { findTopic, pickTopic, rememberTopic, sampleTopics } from './topics.js';
+import { findTopic, loadRecent, pickTopic, rememberTopic, sampleTopics } from './topics.js';
+import {
+  loadPattern, savePattern, setPattern, clearPattern, recordUse,
+  usedCount, dayCount, usedTopics, isGraduated, GRADUATE_AT,
+} from './pattern.js';
 import { Session, formatClock, formatDuration } from './session.js';
 import { Mic, Chime, isRecordingSupported, extensionFor } from './audio.js';
 import { Transcriber, isSpeechSupported, countWords } from './speech.js';
@@ -21,6 +25,7 @@ const RING_LENGTH = 2 * Math.PI * 92;
 
 const state = {
   settings: loadSettings(),
+  pattern: loadPattern(),
   memo: [],
   gaps: [],
   session: null,      // 進行中の Session
@@ -140,7 +145,12 @@ function setTopic(topic) {
 
 /** 勝手に決める。直近に出たものは避ける。 */
 function autoPickTopic() {
-  const topic = pickTopic();
+  // 型で回すときは、その型でもう使ったお題も避ける。同じ型と同じ話の
+  // 組み合わせを繰り返すと、同一反復に戻ってしまい、次の日に残らない。
+  const recent = state.settings.mode === 'pattern'
+    ? [...loadRecent(), ...usedTopics(state.pattern)]
+    : loadRecent();
+  const topic = pickTopic({ recent });
   if (!topic) return;
   setTopic(topic);
 }
@@ -210,6 +220,10 @@ function renderModePicker() {
 /** モードごとに、準備画面で使わないものを伏せる。 */
 function applyModeToSetup() {
   const solo = state.settings.mode === 'solo';
+  const card = $('#pattern-card');
+  if (card) card.hidden = state.settings.mode !== 'pattern';
+  renderPattern();
+  renderWhy();
   const sw = $('#toggle-transcribe')?.closest('.switch');
   // 文字起こしはこのモードでは出さない。1分→1分では words/min が語数に
   // 退化し、弱点（組み立て）ではなく流暢さの側を褒める。iOS では
@@ -221,6 +235,86 @@ function applyModeToSetup() {
     const t = $('#toggle-transcribe');
     if (t) t.checked = false;
   }
+}
+
+/** 「今日の型」の欄と、そこまでの成績。
+ *
+ * 出すのは「この型で何日目か」と「使えた回数」だけ。星や点数は出さない。
+ * 出来栄えの自己採点は当てにならず、下手なときほど過大評価する
+ * （Trofimovich, Isaacs & Kennedy 2016, N=134）。
+ * 「使ったか使わなかったか」なら本人でも見分けられる二値の事実確認なので、
+ * これだけを数える。
+ */
+function renderPattern() {
+  const input = $('#input-pattern');
+  if (!input) return;
+  const p = state.pattern;
+  if (document.activeElement !== input) input.value = p.text;
+  const ex = $('#input-pattern-example');
+  if (ex && document.activeElement !== ex) ex.value = p.example;
+
+  const status = $('#pattern-status');
+  const clear = $('#btn-clear-pattern');
+  if (!p.text) {
+    if (status) status.hidden = true;
+    if (clear) clear.hidden = true;
+    return;
+  }
+  const used = usedCount(p);
+  const days = dayCount(p);
+  const left = Math.max(0, GRADUATE_AT - used);
+  if (status) {
+    status.hidden = false;
+    status.textContent = isGraduated(p)
+      ? `この型で ${days} 日・使えた ${used} 回。卒業の目安に届いています`
+      : `この型で ${days} 日・使えた ${used} 回（あと ${left} 回で卒業の目安）`;
+    status.classList.toggle('is-done', isGraduated(p));
+  }
+  if (clear) clear.hidden = false;
+}
+
+/** 入力欄から型を取り込む。本文が変われば別の型なので、成績は引き継がない。 */
+function commitPattern() {
+  const text = $('#input-pattern').value.trim();
+  const example = $('#input-pattern-example').value.trim();
+  if (text === state.pattern.text && example === state.pattern.example) return;
+  if (text !== state.pattern.text) {
+    // 本文が変わった＝別の型。前の型の成績を持ち越すと、別物の回数を数えることになる。
+    state.pattern = setPattern({ text, example });
+  } else {
+    // お手本を直しただけ。型は同じなので成績はそのまま残す。
+    state.pattern = savePattern({ ...state.pattern, example });
+  }
+  renderPattern();
+}
+
+/** 「なぜこの順番なのか」。思いつきと根拠のあるものを混ぜない。 */
+const WHY = {
+  '432': [
+    '同じ話を3回、時間を削っていくと流暢さが上がる（Thai & Boers 2016, N=20）。',
+    'ただし時間に追われると、前の回をほぼ丸写しする人が多い。正確さは上がらない。そこを直したのが「型で回す」。',
+  ],
+  solo: [
+    '直す所を1つに絞るのは、指示が複雑だと流暢さのほうを失うため（Nielson & DeKeyser 2019）。',
+  ],
+  pattern: [
+    '準備は1分。0秒／30秒／1分／2分／3分／5分を比べて、1分が有意な改善の閾値だった。30秒では足りず、5分では効果が逓減する（Li, Chen & Sun 2015）。',
+    '録音中は型を画面から消す。話しながら形に注意を向けると正確さは上がるが、流暢さが落ちる（Ahmadian 2012, N=45）。4/3/2 の目的は流暢さ。',
+    '見比べは1回目の後に1度だけ。「どこを見るか」を指定した問いを付けた群だけが伸びた。「自分で気づけ」の群は効果ゼロ（Campbell 2022, N=36）。',
+    '2回目と3回目のあいだには何も挟まない。工程を足しすぎると、正確さの代償に流暢さが落ちる（Khezrlou 2024, N=94）。',
+    '型は据え置き、お題だけ変える。同じ話を3回はその場だけ、同じ型で違う話は次の日に残った（Hunter 2017, N=64）。',
+  ],
+};
+
+function renderWhy() {
+  const box = $('#why-list');
+  if (!box) return;
+  box.innerHTML = '';
+  (WHY[state.settings.mode] ?? []).forEach(line => {
+    const p = document.createElement('p');
+    p.textContent = line;
+    box.appendChild(p);
+  });
 }
 
 function renderPlan() {
@@ -379,6 +473,14 @@ async function startSession() {
     $('#input-topic').focus();
     return;
   }
+  if (state.settings.mode === 'pattern') {
+    commitPattern();
+    if (!state.pattern.text) {
+      toast('今日の型を一つ入れてください');
+      $('#input-pattern').focus();
+      return;
+    }
+  }
 
   await chime.unlock();
 
@@ -396,6 +498,7 @@ async function startSession() {
     id: `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     createdAt: Date.now(),
     topic,
+    pattern: state.settings.mode === 'pattern' ? state.pattern.text : '',
     memo: [...state.memo],
     rounds: [],
     gaps: [],
@@ -426,6 +529,8 @@ async function startSession() {
 async function enterPhase(phase) {
   const stage = $('#stage');
   stage.classList.remove('is-final');
+  // 見比べは読んで書く工程なので、時計を小さくして場所を空ける。
+  stage.classList.toggle('is-compare', phase.compare === true);
   $('#phase-badge').textContent = phase.label;
   $('#cue').textContent = phase.cue;
   setRing(1);
@@ -435,6 +540,10 @@ async function enterPhase(phase) {
   const isRound = phase.records === true;
   const isSilentBreak = phase.breathe === true;
 
+  $('#pattern-panel').hidden = phase.showPattern !== true;
+  if (phase.showPattern) fillPatternPanel();
+  $('#compare-panel').hidden = phase.compare !== true;
+  if (phase.compare) fillComparePanel();
   $('#break-notes').hidden = phase.notes !== true;
   $('#break-breathe').hidden = !isSilentBreak;
   if (isSilentBreak) startBreathing(); else stopBreathing();
@@ -488,6 +597,32 @@ async function enterPhase(phase) {
     };
     transcriber.start();
   }
+}
+
+/** 準備の工程に型を出す。録音するフェーズでは出さない。 */
+function fillPatternPanel() {
+  $('#pattern-panel-text').textContent = state.pattern.text;
+  const ex = $('#pattern-panel-example');
+  ex.hidden = !state.pattern.example;
+  ex.textContent = state.pattern.example ? `お手本：${state.pattern.example}` : '';
+}
+
+/** 見比べの工程。自分の1回目の録音とお手本を並べ、問いを固定で出す。
+ *  問いを付けないと効果が出ないので、ここは省けない（Campbell 2022）。 */
+function fillComparePanel() {
+  const round = state.record?.rounds?.[0];
+  const audio = $('#compare-audio');
+  if (round?.blob) {
+    audio.src = objectUrl(round.blob);
+    audio.hidden = false;
+  } else {
+    audio.removeAttribute('src');
+    audio.hidden = true;
+  }
+  const ex = $('#compare-example');
+  ex.hidden = !state.pattern.example;
+  ex.textContent = state.pattern.example ? `お手本：${state.pattern.example}` : '';
+  renderGapList($('#notice-list'), state.gaps, { editable: true });
 }
 
 function tickPhase(remaining, phase, second) {
@@ -682,6 +817,17 @@ function renderResult(record) {
     box.appendChild(card);
   });
 
+  // 型の○×は、その場で記録したセッションにだけ出す。履歴から開いた
+  // 古いセッションに出すと、何日も前の記憶で押すことになる。
+  const live = record.pattern && record === state.record;
+  $('#result-pattern-card').hidden = !live;
+  if (live) {
+    $('#result-pattern-text').textContent = record.pattern;
+    $('#result-pattern-after').hidden = true;
+    $('#btn-used-yes').disabled = false;
+    $('#btn-used-no').disabled = false;
+  }
+
   const gaps = record.gaps || [];
   $('#result-gap-card').hidden = gaps.length === 0;
   if (gaps.length) renderGapList($('#result-gaps'), gaps, { editable: false });
@@ -809,6 +955,7 @@ function fillSettingsForm() {
   $('#set-r2').value = s.roundMinutes[1];
   $('#set-r3').value = s.roundMinutes[2];
   $('#set-break').value = s.breakMinutes;
+  $('#set-compare').value = s.compareMinutes;
   $('#set-lang').value = s.lang;
   $('#set-sound').checked = s.sound;
   $('#set-autonext').checked = s.autoNextBreak;
@@ -824,12 +971,29 @@ function readSettingsForm() {
     clamp(Number($('#set-r3').value) || 2, 1, 15),
   ];
   s.breakMinutes = clamp(Number($('#set-break').value) || 0, 0, 10);
+  s.compareMinutes = clamp(Number($('#set-compare').value) || 0, 0, 15);
   s.lang = $('#set-lang').value;
   s.sound = $('#set-sound').checked;
   s.autoNextBreak = $('#set-autonext').checked;
   s.autoTopic = $('#set-autotopic').checked;
   saveSettings(s);
   renderPlan();
+}
+
+/** 「使えた／使えなかった」を1回だけ記録する。押し直しはさせない。
+ *  二値の事実確認なので、押したあとに迷って変えるのは記憶のほうの作業になる。 */
+function markUsed(used) {
+  if (!state.record?.pattern) return;
+  state.pattern = recordUse({ topic: state.record.topic, used }, state.pattern);
+  $('#btn-used-yes').disabled = true;
+  $('#btn-used-no').disabled = true;
+  const left = Math.max(0, GRADUATE_AT - usedCount(state.pattern));
+  const after = $('#result-pattern-after');
+  after.hidden = false;
+  after.textContent = left === 0
+    ? 'エラーなしが 3 回たまりました。別の型に移ってよい目安です。'
+    : `記録しました。あと ${left} 回でこの型は卒業の目安です。`;
+  renderPattern();
 }
 
 async function showUsage() {
@@ -865,6 +1029,30 @@ function bind() {
     renderTopicJa();
     renderPickLabel();
   });
+  $('#input-pattern').addEventListener('change', commitPattern);
+  $('#input-pattern-example').addEventListener('change', commitPattern);
+  $('#btn-clear-pattern').addEventListener('click', () => {
+    if (!confirm('別の型にすると、この型の記録（使えた回数）は消えます。よろしいですか？')) return;
+    state.pattern = clearPattern();
+    $('#input-pattern').value = '';
+    $('#input-pattern-example').value = '';
+    renderPattern();
+    $('#input-pattern').focus();
+  });
+
+  $('#notice-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const input = $('#input-notice');
+    const word = input.value.trim();
+    if (!word) return;
+    state.gaps.push(word);
+    input.value = '';
+    renderGapList($('#notice-list'), state.gaps, { editable: true });
+  });
+
+  $('#btn-used-yes').addEventListener('click', () => markUsed(true));
+  $('#btn-used-no').addEventListener('click', () => markUsed(false));
+
   $('#toggle-transcribe').addEventListener('change', e => {
     state.settings.transcribe = e.target.checked;
     saveSettings(state.settings);
@@ -932,7 +1120,8 @@ function bind() {
     show('screen-settings');
   });
   $('#btn-settings-back').addEventListener('click', () => show('screen-setup'));
-  ['#set-r1', '#set-r2', '#set-r3', '#set-break', '#set-lang', '#set-sound', '#set-autonext', '#set-autotopic']
+  ['#set-r1', '#set-r2', '#set-r3', '#set-break', '#set-compare', '#set-lang', '#set-sound',
+    '#set-autonext', '#set-autotopic']
     .forEach(sel => $(sel).addEventListener('change', readSettingsForm));
   $('#btn-reset-times').addEventListener('click', () => {
     state.settings.roundMinutes = [...DEFAULT_SETTINGS.roundMinutes];

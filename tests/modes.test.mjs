@@ -21,9 +21,9 @@ const phasesOf = (page, mode) => page.evaluate(async m => {
     .map(p => ({ label: p.label, ms: p.ms, records: !!p.records, last: !!p.last, tick: !!p.tick }));
 }, mode);
 
-await step('既定は 4/3/2（札が2つ、押されているのは 4/3/2）', async () => {
+await step('既定は 4/3/2（札が3つ、押されているのは 4/3/2）', async () => {
   const chips = await page.locator('#mode-picker .chip').allTextContents();
-  if (chips.length !== 2) throw new Error(`札が ${chips.length} 個`);
+  if (chips.length !== 3) throw new Error(`札が ${chips.length} 個`);
   const pressed = await page.locator('#mode-picker .chip[aria-pressed="true"]').textContent();
   if (pressed !== '4/3/2') throw new Error(`押されているのは ${pressed}`);
   const plan = await page.locator('#plan-preview li').count();

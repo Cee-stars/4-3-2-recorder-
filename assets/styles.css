@@ -513,3 +513,113 @@ button, input, select { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ---------- 型で回す ---------- */
+#pattern-card .input + .input { margin-top: 8px; }
+
+.pattern-status {
+  margin: 10px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.pattern-status.is-done { color: var(--ok); }
+
+.pattern-example {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* 準備の工程では型が主役なので大きく出す。録音中は出さない。 */
+#pattern-panel-text { font-size: 19px; font-weight: 700; line-height: 1.45; }
+
+.player { width: 100%; margin: 10px 0 0; }
+
+.yesno { display: flex; gap: 8px; }
+.yesno .btn { flex: 1; width: auto; }
+
+/* 「なぜこの順番なのか」。畳んでおく。 */
+.why { margin-top: 6px; }
+.why p {
+  margin: 0 0 10px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.why p:last-child { margin-bottom: 0; }
+
+/* ---------- 押しやすさの手当て ---------- */
+/* モードは画面の入口なので、小さな札ではなく並んだ選択肢にする。
+   指の腹で押せる高さ（46px）を確保する。 */
+.chips-mode {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+.chips-mode .chip {
+  justify-content: center;
+  min-height: 46px;
+  padding: 8px 4px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+/* 札は 1 行ぶんの高さだと押し損ねるので底上げする。 */
+.chip { min-height: 36px; }
+
+/* 畳んである見出しは、文字どおり文字の高さしかなく押しづらかった。 */
+.more > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+}
+
+/* カードを詰めて、1 画面に入る数を増やす。
+   準備画面はカードが縦に並ぶほど「次に何をするか」が見えなくなる。 */
+.card { padding: 14px; margin: 10px 0; }
+.card-title { font-size: 16px; }
+.hint { margin-bottom: 8px; }
+
+/* 選んでいるモードが grey にしか見えず、どれを選んだか分からなかった。
+   currentColor 由来の淡い塗りをやめ、はっきり色を付ける。 */
+.chips-mode .chip[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* 「別の型にする」が黒太字でスタートと張り合っていた。引っ込める。 */
+#btn-clear-pattern {
+  margin-top: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* 見比べの工程は、お手本を読んで一行書くのが仕事。
+   時計が画面の半分を取っていると、肝心の問いと入力欄が下に押し出される。 */
+.stage.is-compare { justify-content: flex-start; gap: 12px; }
+.stage.is-compare .ring-wrap { width: min(34vw, 132px); }
+.stage.is-compare .clock { font-size: 28px; }
+.stage.is-compare .break-panel { width: 100%; }
+
+/* 見比べる相手が薄い灰色の小さな字では、見比べようがない。 */
+#compare-example {
+  width: 100%;
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+}
